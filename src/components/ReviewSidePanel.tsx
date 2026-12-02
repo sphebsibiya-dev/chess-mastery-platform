@@ -1,9 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import type { CoachRequestContext } from '../coach/types'
+import { explainMove } from '../review/explain'
 import { summarizeReview } from '../review/summary'
+import { formatEval } from './analysisView'
 import AnalysisPanel from './AnalysisPanel'
+import CoachPanel from './CoachPanel'
+import CoachSettingsDialog from './CoachSettingsDialog'
+import InsightsPanel from './InsightsPanel'
 import ReviewCoach, { type ReviewCoachArrow } from './ReviewCoach'
 import ReviewSummary from './ReviewSummary'
-import { activeTab, tabForKey, type ReviewTab, type ReviewTabKey } from './reviewTabs'
+import { activeTab, availableTabs, tabForKey, type ReviewTab, type ReviewTabKey } from './reviewTabs'
+import { useCoachSettings } from './useCoachSettings'
 
 type ReviewSidePanelProps = ComponentProps<typeof AnalysisPanel> & {
   /** White's win% for every position analysed so far. */
@@ -22,10 +29,16 @@ type ReviewSidePanelProps = ComponentProps<typeof AnalysisPanel> & {
   retryMessage: string | null
 }
 
+const TAB_LABELS: Record<ReviewTab, string> = {
+  report: 'Report',
+  analysis: 'Analysis',
+  insights: 'Insights',
+}
+
 /**
- * Summary | Review tabs under the board.
- * Summary is the default once analysis is done; until then only Review
- * (progress, errors, guided coach) is available.
+ * Report / Analysis / Insights tabs under the board, plus a gear button that
+ * opens the BYOK coach settings dialog. Report is the default once analysis is
+ * done; until then only Analysis (progress, errors, guided coach) is available.
  */
 export default function ReviewSidePanel({
   whiteWp,
@@ -40,8 +53,12 @@ export default function ReviewSidePanel({
   const [chosen, setChosen] = useState<ReviewTab | null>(null)
   const tab = activeTab(state.status, chosen)
   const id = useId()
+  const done = state.status === 'done'
 
-  const reviews = state.status === 'done' ? state.reviews : undefined
+  const coach = useCoachSettings()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const reviews = done ? state.reviews : undefined
   const report = useMemo(
     () => (reviews ? summarizeReview(game, reviews, whiteWp) : undefined),
     [game, reviews, whiteWp],
@@ -52,41 +69,58 @@ export default function ReviewSidePanel({
     setChosen('analysis')
   }
 
-  // The 'analysis' tab is now labelled 'Review' in the UI.
-  const tabs: { key: ReviewTab; label: string; disabled: boolean }[] = [
-    { key: 'summary', label: 'Summary', disabled: state.status !== 'done' },
-    { key: 'analysis', label: 'Review', disabled: false },
-  ]
+  const tabs = availableTabs(done)
+
+  const selectTab = (key: ReviewTab) => setChosen(done ? key : null)
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: ReviewTab) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
     event.stopPropagation()
-    const target = tabForKey(current, event.key as ReviewTabKey, state.status === 'done')
-    setChosen(state.status === 'done' ? target : null)
+    const target = tabForKey(current, event.key as ReviewTabKey, done)
+    setChosen(done ? target : null)
     document.getElementById(`${id}-tab-${target}`)?.focus()
   }
 
-  // Current move and its review (for the coach card).
+  // Current move and its review (for the coach cards).
   const currentMove = ply > 0 ? game.moves[ply - 1] : undefined
   const currentReview = reviews?.[ply - 1]
   const positions = analysis.positions
   const posBefore = positions[ply - 1]
   const posAfter = positions[ply]
-  const opening = state.status === 'done' ? state.opening : undefined
+  const opening = done ? state.opening : undefined
 
   const showCoach =
     tab === 'analysis' &&
-    state.status === 'done' &&
+    done &&
     ply > 0 &&
     currentMove !== undefined &&
     currentReview !== undefined &&
     posBefore !== undefined &&
     posAfter !== undefined
 
-  // FIX #2: When the coach transitions from visible to hidden (tab switch to
-  // Summary, ply → 0, or analysis reset), clear all guided-review board state so
-  // the board does not stay at a stale preview FEN and dragging is disabled.
+  // Context for the BYOK coach card: the position the player faced, the engine
+  // verdict and the v1 template sentence used as grounding.
+  const coachContext: Omit<CoachRequestContext, 'tier'> | undefined = useMemo(() => {
+    if (!showCoach) return undefined
+    return {
+      fen: currentMove.fenBefore,
+      move: { san: currentMove.san, moveNumber: currentMove.moveNumber, color: currentMove.color },
+      classification: currentReview.cls,
+      bestMoveSan: currentReview.bestMoveSan,
+      evalText: `${formatEval(posBefore.eval)} → ${formatEval(posAfter.eval)}`,
+      template: explainMove(currentReview, { move: currentMove, posBefore, posAfter, opening }),
+    }
+  }, [showCoach, currentMove, currentReview, posBefore, posAfter, opening])
+
+  // Drop any stale coach reply when the move changes.
+  useEffect(() => {
+    coach.reset()
+  }, [ply, coach.reset])
+
+  // FIX #2: When the coach transitions from visible to hidden (tab switch,
+  // ply → 0, or analysis reset), clear all guided-review board state so the
+  // board does not stay at a stale preview FEN and dragging is disabled.
   const prevShowCoachRef = useRef(showCoach)
   useEffect(() => {
     const wasShown = prevShowCoachRef.current
@@ -98,26 +132,37 @@ export default function ReviewSidePanel({
 
   return (
     <div className="review-side">
-      <div className="review-tabs" role="tablist" aria-label="Review">
-        {tabs.map(({ key, label, disabled }) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${key}`}
-            aria-controls={`${id}-panel`}
-            aria-selected={tab === key}
-            tabIndex={tab === key ? 0 : -1}
-            disabled={disabled}
-            onClick={() => setChosen(state.status === 'done' ? key : null)}
-            onKeyDown={(event) => onTabKeyDown(event, key)}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="review-tabs-row">
+        <div className="review-tabs" role="tablist" aria-label="Review">
+          {tabs.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${key}`}
+              aria-controls={`${id}-panel`}
+              aria-selected={tab === key}
+              tabIndex={tab === key ? 0 : -1}
+              onClick={() => selectTab(key)}
+              onKeyDown={(event) => onTabKeyDown(event, key)}
+            >
+              {TAB_LABELS[key]}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="review-settings-gear"
+          aria-label="Coach settings"
+          aria-haspopup="dialog"
+          onClick={() => setSettingsOpen(true)}
+        >
+          ⚙
+        </button>
       </div>
+
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tab}`}>
-        {tab === 'summary' && state.status === 'done' && report ? (
+        {tab === 'report' && done && report ? (
           <ReviewSummary
             game={game}
             accuracy={state.accuracy}
@@ -126,29 +171,42 @@ export default function ReviewSidePanel({
             onSelectPly={onSelectPly}
             onStartReview={startReview}
           />
+        ) : tab === 'insights' && done ? (
+          <InsightsPanel report={report} />
         ) : (
           <>
             <AnalysisPanel {...panelProps} />
-            {showCoach && (
-              <ReviewCoach
-                key={ply}
-                review={currentReview}
-                move={currentMove}
-                posBefore={posBefore}
-                posAfter={posAfter}
-                opening={opening}
-                retryActive={retryActive}
-                retryMessage={retryMessage}
-                onPreviewFen={onPreviewFen}
-                onRetry={onRetry}
-                onSelectPly={onSelectPly}
-                ply={ply}
-                total={game.moves.length}
-              />
+            {showCoach && coachContext && (
+              <>
+                <ReviewCoach
+                  key={ply}
+                  review={currentReview}
+                  move={currentMove}
+                  posBefore={posBefore}
+                  posAfter={posAfter}
+                  opening={opening}
+                  retryActive={retryActive}
+                  retryMessage={retryMessage}
+                  onPreviewFen={onPreviewFen}
+                  onRetry={onRetry}
+                  onSelectPly={onSelectPly}
+                  ply={ply}
+                  total={game.moves.length}
+                />
+                <CoachPanel coach={coach} context={coachContext} onOpenSettings={() => setSettingsOpen(true)} />
+              </>
             )}
           </>
         )}
       </div>
+
+      <CoachSettingsDialog
+        open={settingsOpen}
+        settings={coach.settings}
+        onSave={coach.save}
+        onClear={coach.clear}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   )
 }

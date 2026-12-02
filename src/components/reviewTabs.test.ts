@@ -5,26 +5,34 @@ describe('activeTab', () => {
   it('shows Analysis until the review is done', () => {
     expect(activeTab('running', null)).toBe('analysis')
     expect(activeTab('loading', null)).toBe('analysis')
-    expect(activeTab('error', 'summary')).toBe('analysis')
+    expect(activeTab('error', 'report')).toBe('analysis')
   })
 
-  it('defaults to Summary once done and keeps the user choice', () => {
-    expect(activeTab('done', null)).toBe('summary')
+  it('defaults to Report once done and keeps the user choice', () => {
+    expect(activeTab('done', null)).toBe('report')
     expect(activeTab('done', 'analysis')).toBe('analysis')
-    expect(activeTab('done', 'summary')).toBe('summary')
+    expect(activeTab('done', 'report')).toBe('report')
+    expect(activeTab('done', 'insights')).toBe('insights')
   })
 })
 
 describe('tabForKey', () => {
-  it('moves between enabled tabs and supports Home and End', () => {
-    expect(tabForKey('summary', 'ArrowRight', true)).toBe('analysis')
-    expect(tabForKey('analysis', 'ArrowLeft', true)).toBe('summary')
-    expect(tabForKey('analysis', 'Home', true)).toBe('summary')
-    expect(tabForKey('summary', 'End', true)).toBe('analysis')
+  it('cycles Report → Analysis → Insights and wraps around', () => {
+    expect(tabForKey('report', 'ArrowRight', true)).toBe('analysis')
+    expect(tabForKey('analysis', 'ArrowRight', true)).toBe('insights')
+    expect(tabForKey('insights', 'ArrowRight', true)).toBe('report')
+    expect(tabForKey('report', 'ArrowLeft', true)).toBe('insights')
+    expect(tabForKey('analysis', 'ArrowLeft', true)).toBe('report')
   })
 
-  it('keeps focus on Analysis while Summary is disabled', () => {
+  it('supports Home and End', () => {
+    expect(tabForKey('insights', 'Home', true)).toBe('report')
+    expect(tabForKey('report', 'End', true)).toBe('insights')
+  })
+
+  it('keeps focus on Analysis while the other tabs are disabled', () => {
     expect(tabForKey('analysis', 'ArrowLeft', false)).toBe('analysis')
+    expect(tabForKey('analysis', 'ArrowRight', false)).toBe('analysis')
     expect(tabForKey('analysis', 'Home', false)).toBe('analysis')
   })
 })

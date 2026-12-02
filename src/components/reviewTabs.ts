@@ -2,27 +2,38 @@ import type { MoveClass } from '../review/types'
 import { CLASS_INFO } from './analysisView'
 import type { AnalysisState } from './useGameAnalysis'
 
-export type ReviewTab = 'summary' | 'analysis'
+export type ReviewTab = 'report' | 'analysis' | 'insights'
 
 export type ReviewTabKey = 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End'
 
+/** Left-to-right tab order once analysis is done. */
+export const REVIEW_TABS: readonly ReviewTab[] = ['report', 'analysis', 'insights']
+
+/** The tabs available for a given state: only Analysis until the review is done. */
+export function availableTabs(done: boolean): ReviewTab[] {
+  return done ? [...REVIEW_TABS] : ['analysis']
+}
+
 /**
  * Which tab the review side panel shows. Until analysis is done only Analysis
- * is available (progress, errors, retry). Once done, Summary is the default and
+ * is available (progress, errors, retry). Once done, Report is the default and
  * the user's own choice is kept after that.
  */
 export function activeTab(status: AnalysisState['status'], chosen: ReviewTab | null): ReviewTab {
   if (status !== 'done') return 'analysis'
-  return chosen ?? 'summary'
+  return chosen ?? 'report'
 }
 
-/** Target for keyboard navigation within the Summary | Analysis tablist. */
-export function tabForKey(current: ReviewTab, key: ReviewTabKey, summaryEnabled: boolean): ReviewTab {
-  const available: ReviewTab[] = summaryEnabled ? ['summary', 'analysis'] : ['analysis']
+/** Target for arrow / Home / End navigation within the Report | Analysis | Insights tablist. */
+export function tabForKey(current: ReviewTab, key: ReviewTabKey, done: boolean): ReviewTab {
+  const available = availableTabs(done)
   if (key === 'Home') return available[0]
   if (key === 'End') return available[available.length - 1]
   if (available.length === 1) return available[0]
-  return current === 'summary' ? 'analysis' : 'summary'
+  const index = Math.max(0, available.indexOf(current))
+  const step = key === 'ArrowRight' ? 1 : -1
+  const next = (index + step + available.length) % available.length
+  return available[next]
 }
 
 const PLURAL: Record<MoveClass, string> = {
