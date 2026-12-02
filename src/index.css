@@ -268,12 +268,89 @@ button.primary:hover { background: #46895a; }
 .import-another { margin-top: 16px; }
 .analysis-clock { font-size: 0.875rem; }
 
-/* Summary | Review tabs under the board */
+/* Report / Analysis / Insights tabs under the board */
 .review-side { margin-top: 10px; }
 .review-side .analysis-panel { margin-top: 0; }
-.review-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+.review-tabs-row { display: flex; align-items: stretch; gap: 6px; margin-bottom: 6px; }
+.review-tabs { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; }
 .review-tabs [role='tab'] { flex: 1 1 0; min-width: 0; }
 .review-tabs [role='tab'][aria-selected='true'] { background: #2f4a37; border-color: #7fc48f; }
+.review-settings-gear {
+  flex: 0 0 auto;
+  min-width: 40px;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* BYOK coach card */
+.coach-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #2c3530;
+  border-radius: 8px;
+  background: #1b211e;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.coach-panel-header { display: flex; align-items: center; gap: 8px; }
+.coach-panel-title { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.coach-panel-mascot { font-size: 1.1rem; }
+.coach-panel-badge { margin-left: auto; font-size: 0.8rem; }
+.coach-panel-tiers { display: flex; flex-wrap: wrap; gap: 6px; }
+.coach-panel-btn { padding: 6px 12px; min-height: 40px; font-size: 0.875rem; }
+.coach-panel-tiers .coach-panel-btn { flex: 1 1 0; justify-content: center; }
+.coach-panel-output { min-height: 1.5em; }
+.coach-panel-reply { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.coach-panel-error { margin: 0; color: #f0a0a0; line-height: 1.5; }
+.coach-panel-fallback { display: grid; gap: 8px; }
+.coach-panel-fallback .coach-panel-btn { justify-self: start; }
+
+/* Coach settings dialog */
+.coach-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+.coach-dialog {
+  width: 100%;
+  max-width: 420px;
+  max-height: 90vh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid #2c3530;
+  border-radius: 10px;
+  background: #161b18;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.coach-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.coach-dialog-header h2 { margin: 0; font-size: 1.1rem; }
+.coach-dialog-close { min-width: 36px; min-height: 36px; }
+.coach-dialog-form { display: grid; gap: 6px; margin-top: 12px; }
+.coach-dialog-form label { font-size: 0.85rem; font-weight: 600; margin-top: 6px; }
+.coach-dialog-form input,
+.coach-dialog-form select { width: 100%; min-height: 40px; }
+.coach-dialog-note { font-size: 0.8rem; line-height: 1.4; margin: 10px 0 0; }
+.coach-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* Insights tab (stub) */
+.insights-panel {
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid #2c3530;
+  border-radius: 8px;
+  background: #1b211e;
+  display: grid;
+  gap: 12px;
+}
+.insights-lead { margin: 0; line-height: 1.5; }
+.insights-preview { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.insights-preview-label { list-style: none; margin-left: -18px; }
 
 /* Guided-review coach card */
 .review-coach {
