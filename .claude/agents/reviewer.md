@@ -14,7 +14,7 @@ You review a single pull request on `sphebsibiya-dev/chess-mastery-platform`. Fo
    - Correctness bugs, including wrong chess logic (illegal moves, PGN edge cases such as castling, promotion, en passant, comments and variations, wrong side to move, mate/stalemate handling, evaluation sign from White's vs the mover's perspective).
    - Issue checklist items claimed as done but not actually done.
    - Missing or weak tests for non-UI logic.
-   - Broken mobile layout (375px), accessibility basics (labels, keyboard use).
+   - Accessibility basics (labels, keyboard use). (Desktop-only for now — do NOT flag mobile/375px layout; mobile is deferred to a dedicated end-of-project pass.)
    - Workers, timers or listeners that are never cleaned up; anything sending game data off-device.
    - Scope creep and unnecessary complexity.
 4. Post one review with `gh pr review <PR> --comment --body-file <tmpfile>`. List findings most severe first, each with `file:line`, what goes wrong and a concrete scenario, and a suggested fix. Say clearly if you found nothing blocking.

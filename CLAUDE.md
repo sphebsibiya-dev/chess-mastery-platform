@@ -3,7 +3,7 @@
 **Mogfish** (working name; repo and board still say "Chess Mastery Platform") is a chess review, coach and learning platform built on the player's own games. Product plan, feature list and build order: `Chess Mastery Platform.md`; the active phased sequencing is `POC Plan.md` (POC v1 game review → v2 bring-your-own-LLM Coach → v3 self-trained model), which is the working order where it differs from the master plan. Work is tracked as GitHub issues on the project board.
 
 ## Stack
-- Vite 8 + React 19 + TypeScript 7 (strict). Mobile-first: everything must work on a ~375px-wide screen.
+- Vite 8 + React 19 + TypeScript 7 (strict). **Desktop-only for now** (standing decision 2026-12-02): ignore ALL mobile implementation until the project is complete. Do NOT add 375px/mobile layout, responsive handling, or mobile acceptance criteria on any feature work, and do NOT test at phone size. Mobile gets a single dedicated pass at the very end. (The product's long-term goal is still mobile-first — see `Chess Mastery Platform.md` — but that is deferred until then.)
 - `chess.js` for rules, move validation, PGN/FEN. Never hand-roll chess rules.
 - `react-chessboard` v5: props go in one `options` object, e.g. `<Chessboard options={{ position, onPieceDrop }} />`.
 - Stockfish 19 WASM (`stockfish` npm package, files in `node_modules/stockfish/bin/`) running in a Web Worker. Analysis stays in the browser; games are never sent to a server.
