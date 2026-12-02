@@ -1,26 +1,38 @@
-import { HINT_TIERS, HINT_TIER_LABELS } from '../coach/prompt'
-import type { CoachRequestContext, HintTier } from '../coach/types'
+import { COACH_INTENTS, INTENT_LABELS } from '../coach/prompt'
+import { canAsk } from '../coach/thread'
+import type { CoachPositionContext } from '../coach/types'
 import type { CoachController } from './useCoachSettings'
 
 export interface CoachPanelProps {
   coach: CoachController
-  /** Position context for the current move, minus the tier (filled on ask). */
-  context: Omit<CoachRequestContext, 'tier'>
+  /** Grounding for the current position; sent with each quick action. */
+  context: CoachPositionContext
+  /** Ply the current context belongs to, tagged onto new turns. */
+  currentPly: number
+  /** '12. Nf3' style label for the current move, tagged onto new turns. */
+  currentMoveLabel?: string
   /** Open the BYOK settings dialog (gear / "Add a key"). */
   onOpenSettings(): void
 }
 
 /**
- * Bring-your-own-key coach card in the Analysis tab. With a key, three tier
- * buttons ask the user's own LLM for a nudge / idea / full move. Without a key
+ * Bring-your-own-key coach card at the top of the Analysis tab. With a key it is
+ * a persistent transcript driven by preset quick-action buttons (explain the
+ * last / next move plus the folded-in nudge / idea / show-move hints); the thread
+ * survives move navigation and prior turns ride along as history. Without a key
  * it falls back to the v1 template sentence plus an "Add a key" call to action.
  */
-export default function CoachPanel({ coach, context, onOpenSettings }: CoachPanelProps) {
-  const { configured, status, result, error } = coach
-  const loading = status === 'loading'
+export default function CoachPanel({
+  coach,
+  context,
+  currentPly,
+  currentMoveLabel,
+  onOpenSettings,
+}: CoachPanelProps) {
+  const { configured, turns, pending } = coach
 
-  const ask = (tier: HintTier) => {
-    void coach.ask({ ...context, tier })
+  const send = (intent: (typeof COACH_INTENTS)[number]) => {
+    void coach.send(intent, context, { ply: currentPly, moveLabel: currentMoveLabel })
   }
 
   return (
@@ -33,33 +45,51 @@ export default function CoachPanel({ coach, context, onOpenSettings }: CoachPane
           Coach
         </span>
         {!configured && <span className="coach-panel-badge muted">No key</span>}
+        {configured && turns.length > 0 && (
+          <button type="button" className="coach-panel-clear" onClick={coach.clearThread}>
+            Clear
+          </button>
+        )}
       </div>
 
       {configured ? (
         <>
-          <div className="coach-panel-tiers" role="group" aria-label="Ask the coach">
-            {HINT_TIERS.map((tier) => (
-              <button
-                key={tier}
-                type="button"
-                className="coach-panel-btn"
-                disabled={loading}
-                onClick={() => ask(tier)}
-              >
-                {HINT_TIER_LABELS[tier]}
-              </button>
-            ))}
+          <div className="coach-transcript" role="log" aria-live="polite">
+            {turns.length === 0 ? (
+              <p className="muted">Pick a quick action to ask your coach about this game.</p>
+            ) : (
+              turns.map((turn) => (
+                <div key={turn.id} className="coach-turn">
+                  <p className="coach-turn-question">
+                    {turn.question}
+                    {turn.moveLabel ? ` · ${turn.moveLabel}` : ''}
+                  </p>
+                  {turn.status === 'loading' && <p className="muted">Asking your coach…</p>}
+                  {turn.status === 'ready' && turn.answer && (
+                    <p className="coach-panel-reply">{turn.answer}</p>
+                  )}
+                  {turn.status === 'error' && turn.error && (
+                    <p className="coach-panel-error" role="alert">
+                      {turn.error}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
           </div>
 
-          <div className="coach-panel-output" aria-live="polite">
-            {loading && <p className="muted">Asking your coach…</p>}
-            {status === 'ready' && result && <p className="coach-panel-reply">{result}</p>}
-            {status === 'error' && error && (
-              <p className="coach-panel-error" role="alert">
-                {error}
-              </p>
-            )}
-            {status === 'idle' && <p className="muted">Pick a hint level to ask your coach about this move.</p>}
+          <div className="coach-panel-tiers" role="group" aria-label="Ask the coach">
+            {COACH_INTENTS.map((intent) => (
+              <button
+                key={intent}
+                type="button"
+                className="coach-panel-btn"
+                disabled={pending || !canAsk(intent, context)}
+                onClick={() => send(intent)}
+              >
+                {INTENT_LABELS[intent]}
+              </button>
+            ))}
           </div>
         </>
       ) : (

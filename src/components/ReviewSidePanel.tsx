@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
-import type { CoachRequestContext } from '../coach/types'
+import { uciToSan } from '../chess/uci'
+import { pvToLine } from '../chess/pvLine'
+import type { CoachPositionContext } from '../coach/types'
 import { explainMove } from '../review/explain'
 import { summarizeReview } from '../review/summary'
 import { formatEval } from './analysisView'
@@ -99,10 +101,19 @@ export default function ReviewSidePanel({
     posBefore !== undefined &&
     posAfter !== undefined
 
+  // '12. Nf3' style label for the current move, tagged onto coach turns.
+  const coachMoveLabel = currentMove
+    ? `${currentMove.moveNumber}${currentMove.color === 'w' ? '.' : '...'} ${currentMove.san}`
+    : undefined
+
   // Context for the BYOK coach card: the position the player faced, the engine
-  // verdict and the v1 template sentence used as grounding.
-  const coachContext: Omit<CoachRequestContext, 'tier'> | undefined = useMemo(() => {
+  // verdict, the v1 template sentence used as grounding, plus the recommended
+  // and played continuations so the LLM can explain either move.
+  const coachContext: CoachPositionContext | undefined = useMemo(() => {
     if (!showCoach) return undefined
+    const recommendedSan = posBefore.bestMove ? uciToSan(posBefore.fen, posBefore.bestMove) : undefined
+    const bestLineSan = pvToLine(posBefore.fen, posBefore.pv).map((m) => m.san)
+    const playedLineSan = pvToLine(posAfter.fen, posAfter.pv).map((m) => m.san)
     return {
       fen: currentMove.fenBefore,
       move: { san: currentMove.san, moveNumber: currentMove.moveNumber, color: currentMove.color },
@@ -110,13 +121,17 @@ export default function ReviewSidePanel({
       bestMoveSan: currentReview.bestMoveSan,
       evalText: `${formatEval(posBefore.eval)} → ${formatEval(posAfter.eval)}`,
       template: explainMove(currentReview, { move: currentMove, posBefore, posAfter, opening }),
+      recommendedSan,
+      bestLineSan,
+      playedLineSan,
     }
   }, [showCoach, currentMove, currentReview, posBefore, posAfter, opening])
 
-  // Drop any stale coach reply when the move changes.
+  // Keep the transcript across move navigation, but start fresh on a new game.
+  // `game.id` is stable within one imported game.
   useEffect(() => {
-    coach.reset()
-  }, [ply, coach.reset])
+    coach.clearThread()
+  }, [game.id, coach.clearThread])
 
   // FIX #2: When the coach transitions from visible to hidden (tab switch,
   // ply → 0, or analysis reset), clear all guided-review board state so the
@@ -175,26 +190,32 @@ export default function ReviewSidePanel({
           <InsightsPanel report={report} />
         ) : (
           <>
+            {showCoach && coachContext && (
+              <CoachPanel
+                coach={coach}
+                context={coachContext}
+                currentPly={ply}
+                currentMoveLabel={coachMoveLabel}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            )}
             <AnalysisPanel {...panelProps} />
             {showCoach && coachContext && (
-              <>
-                <ReviewCoach
-                  key={ply}
-                  review={currentReview}
-                  move={currentMove}
-                  posBefore={posBefore}
-                  posAfter={posAfter}
-                  opening={opening}
-                  retryActive={retryActive}
-                  retryMessage={retryMessage}
-                  onPreviewFen={onPreviewFen}
-                  onRetry={onRetry}
-                  onSelectPly={onSelectPly}
-                  ply={ply}
-                  total={game.moves.length}
-                />
-                <CoachPanel coach={coach} context={coachContext} onOpenSettings={() => setSettingsOpen(true)} />
-              </>
+              <ReviewCoach
+                key={ply}
+                review={currentReview}
+                move={currentMove}
+                posBefore={posBefore}
+                posAfter={posAfter}
+                opening={opening}
+                retryActive={retryActive}
+                retryMessage={retryMessage}
+                onPreviewFen={onPreviewFen}
+                onRetry={onRetry}
+                onSelectPly={onSelectPly}
+                ply={ply}
+                total={game.moves.length}
+              />
             )}
           </>
         )}

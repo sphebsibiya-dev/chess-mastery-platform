@@ -1,40 +1,54 @@
 import { useCallback, useRef, useState } from 'react'
 import { callCoach } from '../coach/llmClient'
+import { buildTurnMessage, INTENT_LABELS } from '../coach/prompt'
 import { clearCoachSettings, isCoachConfigured, loadCoachSettings, saveCoachSettings } from '../coach/settings'
-import type { CoachRequestContext, CoachSettings } from '../coach/types'
+import { historyMessages } from '../coach/thread'
+import type { ChatMessage, CoachIntent, CoachPositionContext, CoachSettings, CoachTurn } from '../coach/types'
 
-/** State of the in-flight coach request. */
-export type CoachStatus = 'idle' | 'loading' | 'ready' | 'error'
+/** Extra metadata for a turn: where in the game it was asked. */
+export interface SendMeta {
+  ply: number
+  moveLabel?: string
+}
 
 export interface CoachController {
   settings: CoachSettings
   configured: boolean
-  status: CoachStatus
-  /** The latest coach reply, when `status === 'ready'`. */
-  result: string | null
-  /** The latest error message, when `status === 'error'`. */
-  error: string | null
+  /** The persistent transcript, oldest first. */
+  turns: CoachTurn[]
+  /** True while any turn is still loading. */
+  pending: boolean
   /** Persist new settings and apply them to future requests. */
   save(next: CoachSettings): void
   /** Forget the stored key and settings. */
   clear(): void
-  /** Run a coach request for the given context. */
-  ask(ctx: CoachRequestContext): Promise<void>
-  /** Drop the current reply / error and cancel any in-flight request's effect. */
-  reset(): void
+  /** Ask a quick action for the current position, appending a turn. */
+  send(intent: CoachIntent, ctx: CoachPositionContext, meta: SendMeta): Promise<void>
+  /** Empty the transcript (new game) and void any in-flight turns. */
+  clearThread(): void
 }
 
 /**
- * Wraps the coach settings store plus one in-flight request. Settings live in
- * localStorage; `ask` is guarded by a request id so a stale response (e.g. after
- * the user moved on) cannot overwrite a newer one.
+ * Wraps the coach settings store plus a persistent, multi-turn transcript.
+ * Settings live in localStorage; the transcript is in-memory only. Each `send`
+ * appends a loading turn, sends the prior `ready` turns as history, and updates
+ * that turn by id so concurrent requests never clobber each other. A `generation`
+ * counter lets `clearThread` void any still-in-flight responses.
  */
 export function useCoachSettings(): CoachController {
   const [settings, setSettings] = useState<CoachSettings>(() => loadCoachSettings())
-  const [status, setStatus] = useState<CoachStatus>('idle')
-  const [result, setResult] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const requestId = useRef(0)
+  const [turns, setTurns] = useState<CoachTurn[]>([])
+  // Synchronous mirror of `turns`, so `send` can compose history and append a
+  // turn without depending on when React flushes a state updater.
+  const turnsRef = useRef<CoachTurn[]>([])
+  const nextId = useRef(0)
+  const generation = useRef(0)
+
+  const setTurnsBoth = useCallback((update: (prev: CoachTurn[]) => CoachTurn[]) => {
+    const next = update(turnsRef.current)
+    turnsRef.current = next
+    setTurns(next)
+  }, [])
 
   const save = useCallback((next: CoachSettings) => {
     saveCoachSettings(next)
@@ -46,41 +60,60 @@ export function useCoachSettings(): CoachController {
     setSettings(loadCoachSettings())
   }, [])
 
-  const reset = useCallback(() => {
-    requestId.current += 1
-    setStatus('idle')
-    setResult(null)
-    setError(null)
+  const clearThread = useCallback(() => {
+    generation.current += 1
+    turnsRef.current = []
+    setTurns([])
   }, [])
 
-  const ask = useCallback(
-    async (ctx: CoachRequestContext) => {
-      const id = ++requestId.current
-      setStatus('loading')
-      setResult(null)
-      setError(null)
-      const res = await callCoach(settings, ctx)
-      if (id !== requestId.current) return
-      if (res.ok) {
-        setResult(res.text)
-        setStatus('ready')
-      } else {
-        setError(res.error)
-        setStatus('error')
+  const send = useCallback(
+    async (intent: CoachIntent, ctx: CoachPositionContext, meta: SendMeta) => {
+      const id = nextId.current++
+      const askedGeneration = generation.current
+      const userMessage = buildTurnMessage(ctx, intent)
+
+      const loadingTurn: CoachTurn = {
+        id,
+        intent,
+        question: INTENT_LABELS[intent],
+        ply: meta.ply,
+        moveLabel: meta.moveLabel,
+        userMessage,
+        status: 'loading',
       }
+
+      // Compose history from the turns before this one, then append the new turn.
+      const messages: ChatMessage[] = [
+        ...historyMessages(turnsRef.current),
+        { role: 'user', content: userMessage },
+      ]
+      setTurnsBoth((prev) => [...prev, loadingTurn])
+
+      const res = await callCoach(settings, messages)
+
+      // Drop the result if the thread was cleared while the request was in flight.
+      if (askedGeneration !== generation.current) return
+
+      setTurnsBoth((prev) =>
+        prev.map((turn) => {
+          if (turn.id !== id) return turn
+          return res.ok
+            ? { ...turn, status: 'ready', answer: res.text }
+            : { ...turn, status: 'error', error: res.error }
+        }),
+      )
     },
-    [settings],
+    [settings, setTurnsBoth],
   )
 
   return {
     settings,
     configured: isCoachConfigured(settings),
-    status,
-    result,
-    error,
+    turns,
+    pending: turns.some((turn) => turn.status === 'loading'),
     save,
     clear,
-    ask,
-    reset,
+    send,
+    clearThread,
   }
 }

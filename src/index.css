@@ -297,6 +297,26 @@ button.primary:hover { background: #46895a; }
 .coach-panel-title { font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .coach-panel-mascot { font-size: 1.1rem; }
 .coach-panel-badge { margin-left: auto; font-size: 0.8rem; }
+.coach-panel-clear {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  min-height: 0;
+}
+.coach-transcript {
+  display: grid;
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+  min-height: 1.5em;
+}
+.coach-turn { display: grid; gap: 4px; }
+.coach-turn-question {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #9fb0a6;
+}
 .coach-panel-tiers { display: flex; flex-wrap: wrap; gap: 6px; }
 .coach-panel-btn { padding: 6px 12px; min-height: 40px; font-size: 0.875rem; }
 .coach-panel-tiers .coach-panel-btn { flex: 1 1 0; justify-content: center; }
