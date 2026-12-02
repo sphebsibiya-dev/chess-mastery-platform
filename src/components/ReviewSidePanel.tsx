@@ -90,11 +90,17 @@ export default function ReviewSidePanel({
   const positions = analysis.positions
   const posBefore = positions[ply - 1]
   const posAfter = positions[ply]
+  // The position currently on the board: posAfter for ply > 0, the start
+  // position at ply 0. Drives `show-next` (best move to play from here).
+  const current = positions[ply]
   const opening = done ? state.opening : undefined
 
-  const showCoach =
-    tab === 'analysis' &&
-    done &&
+  // The BYOK CoachPanel is available at any analysed position, including the
+  // start (ply 0) where no move has been played yet.
+  const showCoachPanel = tab === 'analysis' && done && current !== undefined
+  // The guided ReviewCoach (board preview / retry) still needs a played move.
+  const showReviewCoach =
+    showCoachPanel &&
     ply > 0 &&
     currentMove !== undefined &&
     currentReview !== undefined &&
@@ -107,25 +113,56 @@ export default function ReviewSidePanel({
     : undefined
 
   // Context for the BYOK coach card: the position the player faced, the engine
-  // verdict, the v1 template sentence used as grounding, plus the recommended
-  // and played continuations so the LLM can explain either move.
+  // verdict, the v1 template sentence used as grounding, the recommended and
+  // played continuations (decision point), plus the current board position and
+  // the best move to play from it (forward-looking "show next move"). At ply 0
+  // there is no played move, so only the start-position fields are provided.
   const coachContext: CoachPositionContext | undefined = useMemo(() => {
-    if (!showCoach) return undefined
-    const recommendedSan = posBefore.bestMove ? uciToSan(posBefore.fen, posBefore.bestMove) : undefined
-    const bestLineSan = pvToLine(posBefore.fen, posBefore.pv).map((m) => m.san)
-    const playedLineSan = pvToLine(posAfter.fen, posAfter.pv).map((m) => m.san)
-    return {
-      fen: currentMove.fenBefore,
-      move: { san: currentMove.san, moveNumber: currentMove.moveNumber, color: currentMove.color },
-      classification: currentReview.cls,
-      bestMoveSan: currentReview.bestMoveSan,
-      evalText: `${formatEval(posBefore.eval)} → ${formatEval(posAfter.eval)}`,
-      template: explainMove(currentReview, { move: currentMove, posBefore, posAfter, opening }),
-      recommendedSan,
-      bestLineSan,
-      playedLineSan,
+    if (!showCoachPanel || current === undefined) return undefined
+    const playerColor = game.userColor
+    const nextMoveSan = current.bestMove ? uciToSan(current.fen, current.bestMove) : undefined
+    const nextLineSan = pvToLine(current.fen, current.pv).map((m) => m.san)
+
+    if (
+      ply > 0 &&
+      currentMove !== undefined &&
+      currentReview !== undefined &&
+      posBefore !== undefined &&
+      posAfter !== undefined
+    ) {
+      const recommendedSan = posBefore.bestMove
+        ? uciToSan(posBefore.fen, posBefore.bestMove)
+        : undefined
+      const bestLineSan = pvToLine(posBefore.fen, posBefore.pv).map((m) => m.san)
+      const playedLineSan = pvToLine(posAfter.fen, posAfter.pv).map((m) => m.san)
+      return {
+        fen: currentMove.fenBefore,
+        move: { san: currentMove.san, moveNumber: currentMove.moveNumber, color: currentMove.color },
+        classification: currentReview.cls,
+        bestMoveSan: currentReview.bestMoveSan,
+        playerColor,
+        evalText: `${formatEval(posBefore.eval)} → ${formatEval(posAfter.eval)}`,
+        template: explainMove(currentReview, { move: currentMove, posBefore, posAfter, opening }),
+        recommendedSan,
+        bestLineSan,
+        playedLineSan,
+        currentFen: current.fen,
+        nextMoveSan,
+        nextLineSan,
+      }
     }
-  }, [showCoach, currentMove, currentReview, posBefore, posAfter, opening])
+
+    // Start position (ply 0): no played move, only a forward-looking context.
+    return {
+      fen: current.fen,
+      playerColor,
+      evalText: formatEval(current.eval),
+      template: 'Start position.',
+      currentFen: current.fen,
+      nextMoveSan,
+      nextLineSan,
+    }
+  }, [showCoachPanel, current, game.userColor, ply, currentMove, currentReview, posBefore, posAfter, opening])
 
   // Keep the transcript across move navigation, but start fresh on a new game.
   // `game.id` is stable within one imported game.
@@ -136,14 +173,14 @@ export default function ReviewSidePanel({
   // FIX #2: When the coach transitions from visible to hidden (tab switch,
   // ply → 0, or analysis reset), clear all guided-review board state so the
   // board does not stay at a stale preview FEN and dragging is disabled.
-  const prevShowCoachRef = useRef(showCoach)
+  const prevShowCoachRef = useRef(showReviewCoach)
   useEffect(() => {
     const wasShown = prevShowCoachRef.current
-    prevShowCoachRef.current = showCoach
-    if (wasShown && !showCoach) {
+    prevShowCoachRef.current = showReviewCoach
+    if (wasShown && !showReviewCoach) {
       onPreviewFen(null)
     }
-  }, [showCoach, onPreviewFen])
+  }, [showReviewCoach, onPreviewFen])
 
   return (
     <div className="review-side">
@@ -190,7 +227,7 @@ export default function ReviewSidePanel({
           <InsightsPanel report={report} />
         ) : (
           <>
-            {showCoach && coachContext && (
+            {showCoachPanel && coachContext && (
               <CoachPanel
                 coach={coach}
                 context={coachContext}
@@ -200,7 +237,7 @@ export default function ReviewSidePanel({
               />
             )}
             <AnalysisPanel {...panelProps} />
-            {showCoach && coachContext && (
+            {showReviewCoach && (
               <ReviewCoach
                 key={ply}
                 review={currentReview}

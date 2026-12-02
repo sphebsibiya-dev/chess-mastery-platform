@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from 'react'
 import { COACH_INTENTS, INTENT_LABELS } from '../coach/prompt'
 import { canAsk } from '../coach/thread'
 import type { CoachPositionContext } from '../coach/types'
@@ -30,9 +31,18 @@ export default function CoachPanel({
   onOpenSettings,
 }: CoachPanelProps) {
   const { configured, turns, pending } = coach
+  const [draft, setDraft] = useState('')
 
   const send = (intent: (typeof COACH_INTENTS)[number]) => {
     void coach.send(intent, context, { ply: currentPly, moveLabel: currentMoveLabel })
+  }
+
+  const submitAsk = (event: FormEvent) => {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text || pending || !canAsk('ask', context)) return
+    void coach.send('ask', context, { ply: currentPly, moveLabel: currentMoveLabel }, text)
+    setDraft('')
   }
 
   return (
@@ -91,6 +101,25 @@ export default function CoachPanel({
               </button>
             ))}
           </div>
+
+          <form className="coach-panel-ask" onSubmit={submitAsk}>
+            <input
+              type="text"
+              className="coach-panel-input"
+              placeholder="Ask your coach anything…"
+              aria-label="Ask the coach a question"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              disabled={pending}
+            />
+            <button
+              type="submit"
+              className="coach-panel-btn primary"
+              disabled={pending || draft.trim().length === 0 || !canAsk('ask', context)}
+            >
+              Send
+            </button>
+          </form>
         </>
       ) : (
         <div className="coach-panel-fallback">

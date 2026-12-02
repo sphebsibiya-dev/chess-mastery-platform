@@ -325,6 +325,15 @@ button.primary:hover { background: #46895a; }
 .coach-panel-error { margin: 0; color: #f0a0a0; line-height: 1.5; }
 .coach-panel-fallback { display: grid; gap: 8px; }
 .coach-panel-fallback .coach-panel-btn { justify-self: start; }
+.coach-panel-ask { display: flex; gap: 6px; margin-top: 8px; }
+.coach-panel-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  min-height: 40px;
+  font-size: 0.875rem;
+}
+.coach-panel-ask .coach-panel-btn { flex: 0 0 auto; }
 
 /* Coach settings dialog */
 .coach-dialog-backdrop {

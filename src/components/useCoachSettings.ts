@@ -22,8 +22,17 @@ export interface CoachController {
   save(next: CoachSettings): void
   /** Forget the stored key and settings. */
   clear(): void
-  /** Ask a quick action for the current position, appending a turn. */
-  send(intent: CoachIntent, ctx: CoachPositionContext, meta: SendMeta): Promise<void>
+  /**
+   * Ask a quick action for the current position, appending a turn. For the
+   * free-text `ask` intent, `freeText` is the typed question: it becomes the
+   * turn's question shown in the transcript and is woven into the LLM message.
+   */
+  send(
+    intent: CoachIntent,
+    ctx: CoachPositionContext,
+    meta: SendMeta,
+    freeText?: string,
+  ): Promise<void>
   /** Empty the transcript (new game) and void any in-flight turns. */
   clearThread(): void
 }
@@ -67,15 +76,17 @@ export function useCoachSettings(): CoachController {
   }, [])
 
   const send = useCallback(
-    async (intent: CoachIntent, ctx: CoachPositionContext, meta: SendMeta) => {
+    async (intent: CoachIntent, ctx: CoachPositionContext, meta: SendMeta, freeText?: string) => {
       const id = nextId.current++
       const askedGeneration = generation.current
-      const userMessage = buildTurnMessage(ctx, intent)
+      const userMessage = buildTurnMessage(ctx, intent, freeText)
+      // The free-text question is shown verbatim; quick actions show their label.
+      const question = intent === 'ask' && freeText ? freeText : INTENT_LABELS[intent]
 
       const loadingTurn: CoachTurn = {
         id,
         intent,
-        question: INTENT_LABELS[intent],
+        question,
         ply: meta.ply,
         moveLabel: meta.moveLabel,
         userMessage,
