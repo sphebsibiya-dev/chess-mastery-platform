@@ -48,6 +48,15 @@ describe('load / save round-trip', () => {
     expect(loadCoachSettings(storage)).toEqual(settings)
   })
 
+  it('does not persist a base URL for Anthropic', () => {
+    const storage = fakeStorage()
+    saveCoachSettings(
+      { provider: 'anthropic', baseUrl: 'https://api.openai.com/v1', model: 'claude', apiKey: 'sk-ant' },
+      storage,
+    )
+    expect(loadCoachSettings(storage).baseUrl).toBe('')
+  })
+
   it('returns defaults when nothing is stored', () => {
     expect(loadCoachSettings(fakeStorage())).toEqual(DEFAULT_COACH_SETTINGS)
   })

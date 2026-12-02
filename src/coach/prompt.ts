@@ -51,6 +51,17 @@ function moveLabel(move: NonNullable<CoachRequestContext['move']>): string {
 }
 
 /**
+ * The v1 explain template ends negative-move sentences with " Best was <SAN>."
+ * (see src/review/explain.ts). That clause names the engine's answer, so it must
+ * be removed from the grounding text at the nudge / idea tiers; only the `move`
+ * tier is allowed to see the best move.
+ */
+export function groundingTemplate(template: string, tier: HintTier): string {
+  if (tier === 'move') return template
+  return template.replace(/\s*Best was\s+\S+\.\s*$/, '').trim()
+}
+
+/**
  * The user message for one coach request: the position, the grounding template
  * sentence and a tier-specific instruction. The engine's best move is only
  * included at the `move` tier so lower tiers cannot leak the answer.
@@ -60,7 +71,7 @@ export function buildUserMessage(ctx: CoachRequestContext): string {
   if (ctx.move) lines.push(`Move played: ${moveLabel(ctx.move)}`)
   if (ctx.classification) lines.push(`Move classification: ${ctx.classification}`)
   lines.push(`Engine eval (before → after): ${ctx.evalText}`)
-  lines.push(`Template note: ${ctx.template}`)
+  lines.push(`Template note: ${groundingTemplate(ctx.template, ctx.tier)}`)
   if (ctx.tier === 'move' && ctx.bestMoveSan) {
     lines.push(`Engine's best move here: ${ctx.bestMoveSan}`)
   }

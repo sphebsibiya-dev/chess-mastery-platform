@@ -49,13 +49,23 @@ export function loadCoachSettings(storage: CoachStorage | undefined = defaultSto
   }
 }
 
+/**
+ * Normalizes settings before they are stored or used: Anthropic has a fixed
+ * endpoint, so its base URL is dropped rather than persisting a stale (and
+ * unused) OpenAI default alongside a Claude key.
+ */
+export function normalizeCoachSettings(settings: CoachSettings): CoachSettings {
+  if (settings.provider === 'anthropic') return { ...settings, baseUrl: '' }
+  return settings
+}
+
 /** Persists settings. Never throws (private-mode / quota failures are swallowed). */
 export function saveCoachSettings(
   settings: CoachSettings,
   storage: CoachStorage | undefined = defaultStorage(),
 ): void {
   try {
-    storage?.setItem(COACH_SETTINGS_KEY, JSON.stringify(settings))
+    storage?.setItem(COACH_SETTINGS_KEY, JSON.stringify(normalizeCoachSettings(settings)))
   } catch {
     /* ignore */
   }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { CoachProvider, CoachSettings } from '../coach/types'
 
 export interface CoachSettingsDialogProps {
@@ -14,6 +14,9 @@ const PROVIDER_LABELS: Record<CoachProvider, string> = {
   anthropic: 'Claude (Anthropic)',
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 /**
  * Modal for the BYOK coach: provider, model, base URL (OpenAI-compatible only)
  * and the API key. Key storage is client-side; the browser calls the provider
@@ -22,21 +25,50 @@ const PROVIDER_LABELS: Record<CoachProvider, string> = {
 export default function CoachSettingsDialog({ open, settings, onSave, onClear, onClose }: CoachSettingsDialogProps) {
   const id = useId()
   const [draft, setDraft] = useState<CoachSettings>(settings)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLElement | null>(null)
+  // Keep the latest onClose without re-running the focus effect each render.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   // Re-seed the form whenever the dialog opens or the stored settings change.
   useEffect(() => {
     if (open) setDraft(settings)
   }, [open, settings])
 
-  // Close on Escape.
+  // Focus management: on open move focus into the dialog, trap Tab/Shift+Tab
+  // and Escape, and restore focus to the trigger on close.
   useEffect(() => {
     if (!open) return
+    triggerRef.current = document.activeElement as HTMLElement | null
+    const focusables = () =>
+      dialogRef.current ? Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)) : []
+    focusables()[0]?.focus()
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = focusables()
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      triggerRef.current?.focus?.()
+    }
+  }, [open])
 
   if (!open) return null
 
@@ -64,6 +96,7 @@ export default function CoachSettingsDialog({ open, settings, onSave, onClear, o
   return (
     <div className="coach-dialog-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="coach-dialog"
         role="dialog"
         aria-modal="true"
