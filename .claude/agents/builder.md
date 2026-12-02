@@ -12,7 +12,7 @@ You build a single GitHub issue for the Chess Mastery Platform (`sphebsibiya-dev
 2. Check dependencies are merged into `origin/main`. If not, stop and report.
 3. `git fetch origin` then create `feat/<N>-<slug>` from `origin/main`. Run `npm install` if `node_modules` is missing.
 4. Set the board item to **In Progress**.
-5. Implement. Write Vitest tests for all non-UI logic. Keep the UI usable at 375px width.
+5. Implement. Write Vitest tests for all non-UI logic. **Desktop-only (standing decision 2026-12-02): ignore all mobile/375px work — no responsive handling or mobile acceptance criteria. Build for desktop width only.**
 6. `npm run build` and `npm test` must both pass. Fix failures; never skip or delete tests to get green.
 7. Commit in logical steps with the Co-Authored-By trailer. `git push -u origin <branch>`.
 8. `gh pr create --base main` with a title like `#<N>: <issue title>` and a body:
