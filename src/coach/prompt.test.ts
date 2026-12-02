@@ -17,6 +17,11 @@ const base: CoachPositionContext = {
   currentFen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 4 4',
   nextMoveSan: 'd4',
   nextLineSan: ['d4', 'exd4', 'Nxd4'],
+  // Chosen so the played movetext / move-quality never contain the recommended
+  // SAN 'Bb5', keeping the leak assertions meaningful.
+  gameMovesSan: ['e4', 'e5', 'Nf3', 'Nc6'],
+  currentPly: 3,
+  playerMoments: [{ moveLabel: '3. Nf3', cls: 'mistake' }],
 }
 
 describe('buildSystemPrompt', () => {
@@ -26,6 +31,12 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('nudge')
     expect(prompt).toContain('idea')
     expect(prompt).toContain('move')
+  })
+
+  it('tells the coach it has the full played game', () => {
+    const prompt = buildSystemPrompt()
+    expect(prompt).toContain('full game')
+    expect(prompt).toContain('[current]')
   })
 })
 
@@ -76,6 +87,35 @@ describe('buildTurnMessage', () => {
     expect(buildTurnMessage(black, 'hint-idea')).toContain('You are playing: Black')
     const noColor: CoachPositionContext = { ...base, playerColor: undefined }
     expect(buildTurnMessage(noColor, 'hint-idea')).not.toContain('You are playing:')
+  })
+
+  it('includes the whole-game movetext with the current ply marked, for every intent', () => {
+    for (const intent of ['hint-nudge', 'hint-idea', 'explain-last', 'show-next', 'ask'] as const) {
+      const msg = buildTurnMessage(base, intent)
+      expect(msg).toContain('Game so far')
+      expect(msg).toContain('e4')
+      expect(msg).toContain('Nf3')
+      // currentPly 3 marks the position right after 2. Nf3 (3rd ply).
+      expect(msg).toContain('2. Nf3 [current]')
+    }
+  })
+
+  it('includes the player move-quality summary, for every intent', () => {
+    for (const intent of ['hint-nudge', 'hint-idea', 'explain-last', 'show-next', 'ask'] as const) {
+      const msg = buildTurnMessage(base, intent)
+      expect(msg).toContain('Your move quality so far:')
+      expect(msg).toContain('3. Nf3 mistake')
+    }
+    const clean: CoachPositionContext = { ...base, playerMoments: [] }
+    expect(buildTurnMessage(clean, 'hint-nudge')).toContain(
+      'Your move quality so far: No notable mistakes yet.',
+    )
+  })
+
+  it('marks the start position at ply 0', () => {
+    const start: CoachPositionContext = { ...base, currentPly: 0 }
+    const msg = buildTurnMessage(start, 'ask')
+    expect(msg).toContain('[current] 1. e4')
   })
 
   it('never leaks the best move SAN for nudge / idea, even via the template', () => {

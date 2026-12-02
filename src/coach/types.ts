@@ -54,6 +54,14 @@ export interface CoachMove {
   color: 'w' | 'b'
 }
 
+/** One of the player's own notable (non-good) moves in the game played. */
+export interface CoachPlayerMoment {
+  /** '12. Nf3' / '12... Nf3' style label for the move. */
+  moveLabel: string
+  /** The move's classification (an inaccuracy / mistake / miss / blunder). */
+  cls: MoveClass
+}
+
 /**
  * Everything the coach knows about the current position. Only this (shaped into
  * a message) and the user's key leave the browser, and only on an explicit
@@ -84,6 +92,16 @@ export interface CoachPositionContext {
   nextMoveSan?: string
   /** Engine continuation from the current board position, in SAN. */
   nextLineSan?: string[]
+  /**
+   * The full played main line in SAN, in ply order. This is the game the player
+   * already played, so it carries no engine recommendation and is sent for every
+   * intent (it cannot leak the best move to play next).
+   */
+  gameMovesSan?: string[]
+  /** Board position marker into `gameMovesSan` (0 = start, N = after ply N). */
+  currentPly?: number
+  /** The player's own notable (non-good) moves so far, oldest first. */
+  playerMoments?: CoachPlayerMoment[]
 }
 
 /** A single turn in the persistent coach transcript. */

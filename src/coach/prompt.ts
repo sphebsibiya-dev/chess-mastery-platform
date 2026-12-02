@@ -74,6 +74,11 @@ export function buildSystemPrompt(): string {
     'guessing, and stay honest about what the position shows. The conversation may',
     'span several moves of the game, so use the earlier turns for context.',
     '',
+    'You are given the full game the player already played as numbered movetext, with',
+    '[current] marking the position on the board, plus a summary of their own move',
+    'quality so far. Ground "what to play next" in how the player has been playing,',
+    'from their side; you already know the whole played game, so refer to it freely.',
+    '',
     'Each request is one of these quick actions, named in the message:',
     `- Explain last move: ${INTENT_INSTRUCTIONS['explain-last']}`,
     `- Explain next move: ${INTENT_INSTRUCTIONS['explain-next']}`,
@@ -91,6 +96,22 @@ export function buildSystemPrompt(): string {
 /** '12. Nf3' for White, '12... Nf3' for Black. */
 function moveLabel(move: NonNullable<CoachPositionContext['move']>): string {
   return `${move.moveNumber}${move.color === 'w' ? '.' : '...'} ${move.san}`
+}
+
+/**
+ * Numbered movetext for the full played main line, with `[current]` marking the
+ * position on the board (after `currentPly` plies; before move 1 at ply 0). This
+ * is the game the player already played, so it reveals no forward recommendation.
+ */
+function buildMovetext(movesSan: readonly string[], currentPly: number): string {
+  const parts: string[] = []
+  if (currentPly === 0) parts.push('[current]')
+  movesSan.forEach((san, i) => {
+    if (i % 2 === 0) parts.push(`${i / 2 + 1}.`)
+    parts.push(san)
+    if (i + 1 === currentPly) parts.push('[current]')
+  })
+  return parts.join(' ')
 }
 
 /**
@@ -120,6 +141,19 @@ export function buildTurnMessage(
   if (ctx.classification) lines.push(`Move classification: ${ctx.classification}`)
   lines.push(ctx.move ? `Engine eval (before → after): ${ctx.evalText}` : `Engine eval: ${ctx.evalText}`)
   lines.push(`Template note: ${groundingTemplate(ctx.template, intent)}`)
+
+  // The whole played game (what the player already did) is safe for every intent:
+  // it carries no engine recommendation for what to play next.
+  if (ctx.gameMovesSan && ctx.gameMovesSan.length > 0) {
+    lines.push(
+      `Game so far (SAN, [current] marks the position on the board): ${buildMovetext(ctx.gameMovesSan, ctx.currentPly ?? 0)}`,
+    )
+  }
+  lines.push(
+    ctx.playerMoments && ctx.playerMoments.length > 0
+      ? `Your move quality so far: ${ctx.playerMoments.map((m) => `${m.moveLabel} ${m.cls}`).join('; ')}`
+      : 'Your move quality so far: No notable mistakes yet.',
+  )
 
   if (intent === 'explain-last') {
     if (ctx.playedLineSan && ctx.playedLineSan.length > 0) {

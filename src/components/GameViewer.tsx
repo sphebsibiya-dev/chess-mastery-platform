@@ -24,6 +24,7 @@ import NavControls from './NavControls'
 import { type NavAction } from './navigation'
 import { initialTreeState, navActionForKey, treeNavReducer } from './treeNav'
 import ReviewSidePanel from './ReviewSidePanel'
+import { resolvePlayerColor } from '../coach/playerColor'
 import { useBoardDrawing } from './useBoardDrawing'
 import { useClassIconRenderer } from './useClassIconRenderer'
 import { useGameAnalysis } from './useGameAnalysis'
@@ -567,6 +568,7 @@ export default function GameViewer({ game }: GameViewerProps) {
           onRetry={handleRetry}
           retryActive={retryActive}
           retryMessage={retryMessage}
+          playerColor={resolvePlayerColor(game.userColor, orientation)}
         />
         <p className="move-comment" aria-live="polite">
           {current?.comment ?? ''}
