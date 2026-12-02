@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { uciToSan } from '../chess/uci'
 import { pvToLine } from '../chess/pvLine'
-import type { CoachPositionContext } from '../coach/types'
+import type { CoachPlayerMoment, CoachPositionContext } from '../coach/types'
+import type { MoveClass } from '../review/types'
 import { explainMove } from '../review/explain'
 import { summarizeReview } from '../review/summary'
 import { formatEval } from './analysisView'
@@ -29,7 +30,20 @@ type ReviewSidePanelProps = ComponentProps<typeof AnalysisPanel> & {
   retryActive: boolean
   /** Feedback message after a Retry attempt, or null for none. */
   retryMessage: string | null
+  /**
+   * The resolved side the player is on (always definite): `game.userColor` for
+   * online imports, else derived from the board orientation for pasted PGN.
+   */
+  playerColor: 'w' | 'b'
 }
+
+/** Classifications worth surfacing as the player's own mistakes. */
+const NOTABLE_CLASSES: ReadonlySet<MoveClass> = new Set<MoveClass>([
+  'inaccuracy',
+  'mistake',
+  'miss',
+  'blunder',
+])
 
 const TAB_LABELS: Record<ReviewTab, string> = {
   report: 'Report',
@@ -48,6 +62,7 @@ export default function ReviewSidePanel({
   onRetry,
   retryActive,
   retryMessage,
+  playerColor,
   ...panelProps
 }: ReviewSidePanelProps) {
   const { analysis, game, ply, onSelectPly } = panelProps
@@ -119,9 +134,19 @@ export default function ReviewSidePanel({
   // there is no played move, so only the start-position fields are provided.
   const coachContext: CoachPositionContext | undefined = useMemo(() => {
     if (!showCoachPanel || current === undefined) return undefined
-    const playerColor = game.userColor
     const nextMoveSan = current.bestMove ? uciToSan(current.fen, current.bestMove) : undefined
     const nextLineSan = pvToLine(current.fen, current.pv).map((m) => m.san)
+
+    // Whole-game context: the full played main line and the player's own notable
+    // moves so far. Both describe the game already played, so they carry no
+    // forward-looking engine recommendation and are safe for every intent.
+    const gameMovesSan = game.moves.map((m) => m.san)
+    const playerMoments: CoachPlayerMoment[] = (reviews ?? []).flatMap((review, i) => {
+      const mv = game.moves[i]
+      if (!mv || mv.color !== playerColor || !NOTABLE_CLASSES.has(review.cls)) return []
+      const label = `${mv.moveNumber}${mv.color === 'w' ? '.' : '...'} ${mv.san}`
+      return [{ moveLabel: label, cls: review.cls }]
+    })
 
     if (
       ply > 0 &&
@@ -149,6 +174,9 @@ export default function ReviewSidePanel({
         currentFen: current.fen,
         nextMoveSan,
         nextLineSan,
+        gameMovesSan,
+        currentPly: ply,
+        playerMoments,
       }
     }
 
@@ -161,8 +189,11 @@ export default function ReviewSidePanel({
       currentFen: current.fen,
       nextMoveSan,
       nextLineSan,
+      gameMovesSan,
+      currentPly: ply,
+      playerMoments,
     }
-  }, [showCoachPanel, current, game.userColor, ply, currentMove, currentReview, posBefore, posAfter, opening])
+  }, [showCoachPanel, current, game, playerColor, reviews, ply, currentMove, currentReview, posBefore, posAfter, opening])
 
   // Keep the transcript across move navigation, but start fresh on a new game.
   // `game.id` is stable within one imported game.
