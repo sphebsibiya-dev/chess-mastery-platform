@@ -2,17 +2,20 @@ import type { CoachIntent, CoachPositionContext } from './types'
 
 /** Display label for each quick action (used by the UI buttons). */
 export const INTENT_LABELS: Record<CoachIntent, string> = {
-  'explain-last': 'Explain last move',
+  'explain-last': 'Explain',
   'explain-next': 'Explain next move',
   'hint-nudge': 'Nudge',
   'hint-idea': 'Idea',
   'hint-move': 'Show the move',
 }
 
-/** Order the quick actions are offered in. */
+/**
+ * Order the quick actions are offered in. `explain-next` is intentionally not
+ * offered (it duplicates `hint-move`); the intent stays defined for the leak
+ * guard and prompt layer but no button exposes it.
+ */
 export const COACH_INTENTS: readonly CoachIntent[] = [
   'explain-last',
-  'explain-next',
   'hint-nudge',
   'hint-idea',
   'hint-move',
