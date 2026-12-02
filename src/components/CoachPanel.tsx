@@ -57,7 +57,7 @@ export default function CoachPanel({
         {!configured && <span className="coach-panel-badge muted">No key</span>}
         {configured && turns.length > 0 && (
           <button type="button" className="coach-panel-clear" onClick={coach.clearThread}>
-            Clear
+            Clear chat
           </button>
         )}
       </div>

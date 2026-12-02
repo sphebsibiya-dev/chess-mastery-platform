@@ -118,7 +118,7 @@ export function buildTurnMessage(
   if (ctx.playerColor) lines.push(`You are playing: ${ctx.playerColor === 'w' ? 'White' : 'Black'}`)
   if (ctx.move) lines.push(`Move played: ${moveLabel(ctx.move)}`)
   if (ctx.classification) lines.push(`Move classification: ${ctx.classification}`)
-  lines.push(`Engine eval (before → after): ${ctx.evalText}`)
+  lines.push(ctx.move ? `Engine eval (before → after): ${ctx.evalText}` : `Engine eval: ${ctx.evalText}`)
   lines.push(`Template note: ${groundingTemplate(ctx.template, intent)}`)
 
   if (intent === 'explain-last') {

@@ -83,12 +83,19 @@ describe('buildTurnMessage', () => {
     // stripped for nudge / idea so the SAN does not reach the LLM.
     const nudge = buildTurnMessage(base, 'hint-nudge')
     const idea = buildTurnMessage(base, 'hint-idea')
+    const last = buildTurnMessage(base, 'explain-last')
     const move = buildTurnMessage(base, 'hint-move')
     expect(nudge).not.toContain('Bb5')
     expect(idea).not.toContain('Bb5')
     expect(move).toContain('Bb5')
     // The full template (with the best move) is only shown for revealing intents.
     expect(move).toContain(base.template)
+    // The forward-looking fields (current-position FEN and the "best move to play
+    // now") are revealing too, so they must never reach the non-revealing intents.
+    for (const msg of [nudge, idea, last]) {
+      expect(msg).not.toContain(base.currentFen)
+      expect(msg).not.toContain('Best move to play now')
+    }
   })
 })
 
