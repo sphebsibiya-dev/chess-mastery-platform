@@ -20,6 +20,33 @@ export interface CoachSettings {
 /** How much the coach gives away, from a gentle hint to the full answer. */
 export type HintTier = 'nudge' | 'idea' | 'move'
 
+/**
+ * The preset quick actions the coach offers, plus the free-text `ask`.
+ * - `explain-last`: explain the move the player actually played.
+ * - `explain-next`: explain the engine's recommended move at the decision point.
+ * - `show-next`: name the best move to play from the CURRENT board position.
+ * - `hint-nudge` / `hint-idea` / `hint-move`: the folded-in hint tiers.
+ * - `ask`: a free-text question the player typed.
+ *
+ * The intents that reveal a best move (`explain-next`, `hint-move`, `show-next`,
+ * `ask`) are the only ones allowed to receive the engine's best move / line; the
+ * others (`explain-last`, `hint-nudge`, `hint-idea`) must never see it (leak guard).
+ */
+export type CoachIntent =
+  | 'explain-last'
+  | 'explain-next'
+  | 'show-next'
+  | 'hint-nudge'
+  | 'hint-idea'
+  | 'hint-move'
+  | 'ask'
+
+/** One message on the wire to the LLM, oldest first in a transcript. */
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 /** The move the coach is talking about. */
 export interface CoachMove {
   san: string
@@ -28,21 +55,53 @@ export interface CoachMove {
 }
 
 /**
- * Everything the coach knows about the current position. Only this and the
- * user's key leave the browser, and only on an explicit coach action.
+ * Everything the coach knows about the current position. Only this (shaped into
+ * a message) and the user's key leave the browser, and only on an explicit
+ * coach action. Which fields reach the LLM depends on the intent.
  */
-export interface CoachRequestContext {
+export interface CoachPositionContext {
   /** Position the player faced (FEN before the move). */
   fen: string
   move?: CoachMove
   classification?: MoveClass
-  /** Engine's best move in SAN; only revealed to the LLM at the `move` tier. */
+  /** Engine's best move in SAN; only revealed to the LLM for revealing intents. */
   bestMoveSan?: string
+  /** The side the player is on, when known (undefined for pasted PGN). */
+  playerColor?: 'w' | 'b'
   /** Formatted eval before → after, e.g. '+0.35 → -1.20'. */
   evalText: string
   /** The v1 template Explain sentence, passed as grounding. */
   template: string
-  tier: HintTier
+  /** Recommended move in SAN from the decision position (revealing intents only). */
+  recommendedSan?: string
+  /** Recommended continuation (engine PV) from the decision position, in SAN. */
+  bestLineSan?: string[]
+  /** Opponent's best reply line after the move actually played, in SAN. */
+  playedLineSan?: string[]
+  /** FEN of the position currently on the board (posAfter; start position at ply 0). */
+  currentFen: string
+  /** Best move to play from the current board position, in SAN (`show-next`). */
+  nextMoveSan?: string
+  /** Engine continuation from the current board position, in SAN. */
+  nextLineSan?: string[]
+}
+
+/** A single turn in the persistent coach transcript. */
+export interface CoachTurn {
+  /** Monotonic id so a resolving request updates the right turn. */
+  id: number
+  intent: CoachIntent
+  /** The button label, shown on the question line. */
+  question: string
+  /** Ply this turn was asked at. */
+  ply: number
+  /** '12. Nf3' style label for the move in question, if any. */
+  moveLabel?: string
+  /** The exact user message sent to the LLM (also becomes history). */
+  userMessage: string
+  status: 'loading' | 'ready' | 'error'
+  answer?: string
+  error?: string
 }
 
 /** A single HTTP request to an LLM provider, ready for `fetch`. */

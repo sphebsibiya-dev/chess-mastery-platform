@@ -1,7 +1,7 @@
-import { buildSystemPrompt, buildUserMessage } from './prompt'
+import { buildSystemPrompt } from './prompt'
 import { buildRequest, parseResponse } from './providers'
 import { isCoachConfigured } from './settings'
-import type { CoachRequestContext, CoachResult, CoachSettings } from './types'
+import type { ChatMessage, CoachResult, CoachSettings } from './types'
 
 /** Minimal response shape the client needs from a fetch implementation. */
 export interface CoachFetchResponse {
@@ -28,21 +28,21 @@ function httpError(status: number): string {
 
 /**
  * Runs one coach request against the user's configured provider: builds the
- * prompt + HTTP request, does a single fetch, and maps every failure
- * (unconfigured, HTTP error, malformed body, network throw) to a
- * `{ ok: false, error }`. Nothing but the key and the position context leaves
- * the browser, and only on this explicit call.
+ * system prompt + HTTP request from the transcript `messages`, does a single
+ * fetch, and maps every failure (unconfigured, HTTP error, malformed body,
+ * network throw) to a `{ ok: false, error }`. Nothing but the key and the
+ * conversation leaves the browser, and only on this explicit call.
  */
 export async function callCoach(
   settings: CoachSettings,
-  ctx: CoachRequestContext,
+  messages: ChatMessage[],
   fetchImpl: CoachFetch = fetch as unknown as CoachFetch,
 ): Promise<CoachResult> {
   if (!isCoachConfigured(settings)) {
     return { ok: false, error: 'Add an API key in Coach settings to use the coach.' }
   }
 
-  const request = buildRequest(settings, buildSystemPrompt(), buildUserMessage(ctx))
+  const request = buildRequest(settings, buildSystemPrompt(), messages)
 
   let response: CoachFetchResponse
   try {
