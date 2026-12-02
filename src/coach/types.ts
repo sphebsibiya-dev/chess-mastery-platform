@@ -21,16 +21,25 @@ export interface CoachSettings {
 export type HintTier = 'nudge' | 'idea' | 'move'
 
 /**
- * The five preset quick actions the coach offers.
+ * The preset quick actions the coach offers, plus the free-text `ask`.
  * - `explain-last`: explain the move the player actually played.
- * - `explain-next`: explain the engine's recommended move here.
+ * - `explain-next`: explain the engine's recommended move at the decision point.
+ * - `show-next`: name the best move to play from the CURRENT board position.
  * - `hint-nudge` / `hint-idea` / `hint-move`: the folded-in hint tiers.
+ * - `ask`: a free-text question the player typed.
  *
- * The two intents that reveal the recommended move (`explain-next`, `hint-move`)
- * are the only ones allowed to receive the engine's best move / line; the others
- * must never see it (leak guard).
+ * The intents that reveal a best move (`explain-next`, `hint-move`, `show-next`,
+ * `ask`) are the only ones allowed to receive the engine's best move / line; the
+ * others (`explain-last`, `hint-nudge`, `hint-idea`) must never see it (leak guard).
  */
-export type CoachIntent = 'explain-last' | 'explain-next' | 'hint-nudge' | 'hint-idea' | 'hint-move'
+export type CoachIntent =
+  | 'explain-last'
+  | 'explain-next'
+  | 'show-next'
+  | 'hint-nudge'
+  | 'hint-idea'
+  | 'hint-move'
+  | 'ask'
 
 /** One message on the wire to the LLM, oldest first in a transcript. */
 export interface ChatMessage {
@@ -57,6 +66,8 @@ export interface CoachPositionContext {
   classification?: MoveClass
   /** Engine's best move in SAN; only revealed to the LLM for revealing intents. */
   bestMoveSan?: string
+  /** The side the player is on, when known (undefined for pasted PGN). */
+  playerColor?: 'w' | 'b'
   /** Formatted eval before → after, e.g. '+0.35 → -1.20'. */
   evalText: string
   /** The v1 template Explain sentence, passed as grounding. */
@@ -67,6 +78,12 @@ export interface CoachPositionContext {
   bestLineSan?: string[]
   /** Opponent's best reply line after the move actually played, in SAN. */
   playedLineSan?: string[]
+  /** FEN of the position currently on the board (posAfter; start position at ply 0). */
+  currentFen: string
+  /** Best move to play from the current board position, in SAN (`show-next`). */
+  nextMoveSan?: string
+  /** Engine continuation from the current board position, in SAN. */
+  nextLineSan?: string[]
 }
 
 /** A single turn in the persistent coach transcript. */

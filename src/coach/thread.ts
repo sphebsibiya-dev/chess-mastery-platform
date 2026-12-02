@@ -26,12 +26,21 @@ export function historyMessages(turns: readonly CoachTurn[]): ChatMessage[] {
 }
 
 /**
- * Whether a quick action can be asked for the current position. The intents that
- * reveal the engine's recommendation (`explain-next`, `hint-move`) need a best
- * move to exist; on book / forced positions with none they are disabled. Every
- * other intent is always available.
+ * Whether a quick action can be asked for the current position.
+ * - The played-move actions (`explain-last`, `hint-nudge`, `hint-idea`,
+ *   `hint-move`) need a move to have been played; at the start position (ply 0,
+ *   no `ctx.move`) they are disabled.
+ * - The decision-point reveal intents (`explain-next`, `hint-move`) also need a
+ *   recommended best move to exist (disabled on book / forced positions).
+ * - `show-next` needs a best move from the current board position (`nextMoveSan`);
+ *   disabled at game over (checkmate / stalemate).
+ * - `ask` (free text) is always available when the coach is configured.
  */
 export function canAsk(intent: CoachIntent, ctx: CoachPositionContext): boolean {
+  if (intent === 'ask') return true
+  if (intent === 'show-next') return Boolean(ctx.nextMoveSan)
+  // Every remaining intent talks about the move the player played.
+  if (!ctx.move) return false
   if (intent === 'explain-next' || intent === 'hint-move') {
     return Boolean(ctx.recommendedSan ?? ctx.bestMoveSan)
   }

@@ -57,15 +57,25 @@ describe('historyMessages', () => {
 })
 
 describe('canAsk', () => {
+  const move = { san: 'Nf3', moveNumber: 3, color: 'w' } as const
   const withBest: CoachPositionContext = {
     fen: 'fen',
+    move,
     evalText: '0 → 0',
     template: 't',
     recommendedSan: 'Bb5',
+    currentFen: 'curr',
+    nextMoveSan: 'd4',
   }
-  const noBest: CoachPositionContext = { fen: 'fen', evalText: '0 → 0', template: 't' }
+  const noBest: CoachPositionContext = {
+    fen: 'fen',
+    move,
+    evalText: '0 → 0',
+    template: 't',
+    currentFen: 'curr',
+  }
 
-  it('always allows the non-revealing intents', () => {
+  it('always allows the non-revealing intents when a move was played', () => {
     for (const intent of ['explain-last', 'hint-nudge', 'hint-idea'] as const) {
       expect(canAsk(intent, noBest)).toBe(true)
       expect(canAsk(intent, withBest)).toBe(true)
@@ -80,7 +90,46 @@ describe('canAsk', () => {
   })
 
   it('falls back to bestMoveSan when recommendedSan is absent', () => {
-    const ctx: CoachPositionContext = { fen: 'fen', evalText: '0 → 0', template: 't', bestMoveSan: 'Nf3' }
+    const ctx: CoachPositionContext = {
+      fen: 'fen',
+      move,
+      evalText: '0 → 0',
+      template: 't',
+      bestMoveSan: 'Nf3',
+      currentFen: 'curr',
+    }
     expect(canAsk('explain-next', ctx)).toBe(true)
+  })
+
+  it('requires nextMoveSan for show-next', () => {
+    expect(canAsk('show-next', withBest)).toBe(true)
+    expect(canAsk('show-next', noBest)).toBe(false)
+  })
+
+  it('always allows ask (free text), even with no move or best move', () => {
+    const start: CoachPositionContext = {
+      fen: 'fen',
+      evalText: '0',
+      template: 'Start position.',
+      currentFen: 'fen',
+    }
+    expect(canAsk('ask', start)).toBe(true)
+    expect(canAsk('ask', withBest)).toBe(true)
+  })
+
+  it('disables the played-move actions at the start position (no move)', () => {
+    const start: CoachPositionContext = {
+      fen: 'fen',
+      evalText: '0',
+      template: 'Start position.',
+      currentFen: 'fen',
+      nextMoveSan: 'e4',
+    }
+    for (const intent of ['explain-last', 'explain-next', 'hint-nudge', 'hint-idea', 'hint-move'] as const) {
+      expect(canAsk(intent, start)).toBe(false)
+    }
+    // Forward-looking actions are still available at ply 0.
+    expect(canAsk('show-next', start)).toBe(true)
+    expect(canAsk('ask', start)).toBe(true)
   })
 })

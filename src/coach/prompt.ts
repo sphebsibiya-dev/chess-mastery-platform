@@ -4,34 +4,39 @@ import type { CoachIntent, CoachPositionContext } from './types'
 export const INTENT_LABELS: Record<CoachIntent, string> = {
   'explain-last': 'Explain',
   'explain-next': 'Explain next move',
+  'show-next': 'Show next move',
   'hint-nudge': 'Nudge',
   'hint-idea': 'Idea',
   'hint-move': 'Show the move',
+  ask: 'Ask',
 }
 
 /**
- * Order the quick actions are offered in. `explain-next` is intentionally not
- * offered (it duplicates `hint-move`); the intent stays defined for the leak
- * guard and prompt layer but no button exposes it.
+ * Order the quick-action buttons are offered in. `explain-next` is intentionally
+ * not offered (it duplicates `hint-move`) and `ask` is the free-text box, not a
+ * button; both stay defined for the leak guard and prompt layer.
  */
 export const COACH_INTENTS: readonly CoachIntent[] = [
   'explain-last',
+  'show-next',
   'hint-nudge',
   'hint-idea',
   'hint-move',
 ]
 
 /**
- * Whether an intent is allowed to see (and reveal) the engine's recommended
- * move / line. Only these two intents may; the others must never receive the
- * best move, the best SAN, or the recommended line (leak guard).
+ * Whether an intent is allowed to see (and reveal) a best move / line. Only
+ * these intents may; the others (`explain-last`, `hint-nudge`, `hint-idea`) must
+ * never receive the best move, the best SAN, or any recommended line (leak guard).
  */
 const REVEALS_BEST: Record<CoachIntent, boolean> = {
   'explain-last': false,
   'explain-next': true,
+  'show-next': true,
   'hint-nudge': false,
   'hint-idea': false,
   'hint-move': true,
+  ask: true,
 }
 
 /** Per-intent instruction appended to the user message. */
@@ -43,6 +48,8 @@ const INTENT_INSTRUCTIONS: Record<CoachIntent, string> = {
   'explain-next':
     'Explain the engine’s recommended move in this position: name it and say ' +
     'briefly why it is best, using the recommended line shown.',
+  'show-next':
+    'Name the best move to play from the current position and explain briefly why.',
   'hint-nudge':
     'Give a gentle nudge only. Point to the area of the board or the kind of idea ' +
     'worth looking at, in one short sentence. Do NOT name the move or reveal the ' +
@@ -51,6 +58,7 @@ const INTENT_INSTRUCTIONS: Record<CoachIntent, string> = {
     'Explain the key idea or plan in one or two sentences, without stating the exact ' +
     'move, so the player can still find it themselves.',
   'hint-move': 'Name the best move and explain briefly why it works.',
+  ask: 'Answer the player’s question using the position and engine data above; be concise and honest.',
 }
 
 /**
@@ -69,10 +77,13 @@ export function buildSystemPrompt(): string {
     'Each request is one of these quick actions, named in the message:',
     `- Explain last move: ${INTENT_INSTRUCTIONS['explain-last']}`,
     `- Explain next move: ${INTENT_INSTRUCTIONS['explain-next']}`,
+    `- Show next move: ${INTENT_INSTRUCTIONS['show-next']}`,
     `- nudge: ${INTENT_INSTRUCTIONS['hint-nudge']}`,
     `- idea: ${INTENT_INSTRUCTIONS['hint-idea']}`,
     `- move: ${INTENT_INSTRUCTIONS['hint-move']}`,
+    `- Ask: ${INTENT_INSTRUCTIONS['ask']}`,
     '',
+    'When the player’s side is given, frame your answer from that side’s point of view.',
     'Only reveal the best move when the action explicitly asks for it.',
   ].join('\n')
 }
@@ -94,12 +105,17 @@ export function groundingTemplate(template: string, intent: CoachIntent): string
 
 /**
  * The user message for one coach turn: the position, the grounding template
- * sentence, intent-specific line(s), and the intent instruction. The engine's
- * recommended move / line is only included for revealing intents so the others
- * cannot leak the answer.
+ * sentence, intent-specific line(s), and the intent instruction. A best move /
+ * line is only included for revealing intents so the non-revealing ones cannot
+ * leak the answer. `freeText` carries the typed question for the `ask` intent.
  */
-export function buildTurnMessage(ctx: CoachPositionContext, intent: CoachIntent): string {
+export function buildTurnMessage(
+  ctx: CoachPositionContext,
+  intent: CoachIntent,
+  freeText?: string,
+): string {
   const lines: string[] = [`Quick action: ${INTENT_LABELS[intent]}`, `Position (FEN): ${ctx.fen}`]
+  if (ctx.playerColor) lines.push(`You are playing: ${ctx.playerColor === 'w' ? 'White' : 'Black'}`)
   if (ctx.move) lines.push(`Move played: ${moveLabel(ctx.move)}`)
   if (ctx.classification) lines.push(`Move classification: ${ctx.classification}`)
   lines.push(`Engine eval (before → after): ${ctx.evalText}`)
@@ -109,6 +125,23 @@ export function buildTurnMessage(ctx: CoachPositionContext, intent: CoachIntent)
     if (ctx.playedLineSan && ctx.playedLineSan.length > 0) {
       lines.push(`Opponent's best reply line: ${ctx.playedLineSan.join(' ')}`)
     }
+  } else if (intent === 'show-next') {
+    lines.push(`Current position (FEN): ${ctx.currentFen}`)
+    if (ctx.nextMoveSan) lines.push(`Best move to play now: ${ctx.nextMoveSan}`)
+    if (ctx.nextLineSan && ctx.nextLineSan.length > 0) {
+      lines.push(`Line: ${ctx.nextLineSan.join(' ')}`)
+    }
+  } else if (intent === 'ask') {
+    lines.push(`Current position (FEN): ${ctx.currentFen}`)
+    if (ctx.recommendedSan) lines.push(`Engine's recommended move here: ${ctx.recommendedSan}`)
+    if (ctx.bestLineSan && ctx.bestLineSan.length > 0) {
+      lines.push(`Recommended line: ${ctx.bestLineSan.join(' ')}`)
+    }
+    if (ctx.nextMoveSan) lines.push(`Best move to play now: ${ctx.nextMoveSan}`)
+    if (ctx.nextLineSan && ctx.nextLineSan.length > 0) {
+      lines.push(`Next line: ${ctx.nextLineSan.join(' ')}`)
+    }
+    if (freeText) lines.push(`Player's question: ${freeText}`)
   } else if (REVEALS_BEST[intent]) {
     if (ctx.recommendedSan) lines.push(`Engine's recommended move here: ${ctx.recommendedSan}`)
     if (ctx.bestLineSan && ctx.bestLineSan.length > 0) {

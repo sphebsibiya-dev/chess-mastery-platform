@@ -7,12 +7,16 @@ const base: CoachPositionContext = {
   move: { san: 'Nf3', moveNumber: 3, color: 'w' },
   classification: 'mistake',
   bestMoveSan: 'Bb5',
+  playerColor: 'w',
   evalText: '+0.35 → -1.20',
   // The v1 explain template ends negative moves with the best move SAN.
   template: 'This move hangs a pawn. Best was Bb5.',
   recommendedSan: 'Bb5',
   bestLineSan: ['Bb5', 'a6', 'Ba4'],
   playedLineSan: ['exd4', 'Nxd4', 'Nf6'],
+  currentFen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 4 4',
+  nextMoveSan: 'd4',
+  nextLineSan: ['d4', 'exd4', 'Nxd4'],
 }
 
 describe('buildSystemPrompt', () => {
@@ -49,6 +53,29 @@ describe('buildTurnMessage', () => {
     const msg = buildTurnMessage(base, 'explain-next')
     expect(msg).toContain('Bb5')
     expect(msg).toContain('Ba4') // from bestLineSan
+  })
+
+  it('show-next includes the current FEN and the best move to play now', () => {
+    const msg = buildTurnMessage(base, 'show-next')
+    expect(msg).toContain(base.currentFen)
+    expect(msg).toContain('Best move to play now: d4')
+    expect(msg).toContain('Nxd4') // from nextLineSan
+  })
+
+  it('ask includes the free-text question and may use the recommended move', () => {
+    const msg = buildTurnMessage(base, 'ask', 'Is my king safe here?')
+    expect(msg).toContain("Player's question: Is my king safe here?")
+    // ask is a revealing intent, so the recommended move is allowed through.
+    expect(msg).toContain('Bb5')
+    expect(msg).toContain(base.currentFen)
+  })
+
+  it('adds the player-colour line when set and omits it when absent', () => {
+    expect(buildTurnMessage(base, 'hint-idea')).toContain('You are playing: White')
+    const black: CoachPositionContext = { ...base, playerColor: 'b' }
+    expect(buildTurnMessage(black, 'hint-idea')).toContain('You are playing: Black')
+    const noColor: CoachPositionContext = { ...base, playerColor: undefined }
+    expect(buildTurnMessage(noColor, 'hint-idea')).not.toContain('You are playing:')
   })
 
   it('never leaks the best move SAN for nudge / idea, even via the template', () => {
