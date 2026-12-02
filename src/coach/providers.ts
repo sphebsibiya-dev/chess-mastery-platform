@@ -1,4 +1,4 @@
-import type { CoachProvider, CoachSettings, LlmRequest } from './types'
+import type { ChatMessage, CoachProvider, CoachSettings, LlmRequest } from './types'
 
 /** Native Claude Messages endpoint. */
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
@@ -18,11 +18,19 @@ export function normalizeBaseUrl(baseUrl: string): string {
  * - `anthropic` → POST to the Messages API with `x-api-key`, the pinned
  *   `anthropic-version`, and the `anthropic-dangerous-direct-browser-access`
  *   header that allows the direct-from-browser CORS call. The system prompt
- *   rides the top-level `system` field; messages carry the user turn only.
+ *   rides the top-level `system` field; `messages` carry the conversation.
  * - `openai-compatible` → POST to `{baseUrl}/chat/completions` with a Bearer
- *   key and a system + user message pair.
+ *   key and the system prompt prepended to the conversation as a `system`
+ *   message.
+ *
+ * `messages` is the full transcript (prior turns as history) oldest first,
+ * ending with the current user turn.
  */
-export function buildRequest(settings: CoachSettings, system: string, user: string): LlmRequest {
+export function buildRequest(
+  settings: CoachSettings,
+  system: string,
+  messages: ChatMessage[],
+): LlmRequest {
   if (settings.provider === 'anthropic') {
     return {
       url: ANTHROPIC_URL,
@@ -36,7 +44,7 @@ export function buildRequest(settings: CoachSettings, system: string, user: stri
         model: settings.model,
         max_tokens: COACH_MAX_TOKENS,
         system,
-        messages: [{ role: 'user', content: user }],
+        messages,
       }),
     }
   }
@@ -50,10 +58,7 @@ export function buildRequest(settings: CoachSettings, system: string, user: stri
     body: JSON.stringify({
       model: settings.model,
       max_tokens: COACH_MAX_TOKENS,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
+      messages: [{ role: 'system', content: system }, ...messages],
     }),
   }
 }
