@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canAsk, historyMessages } from './thread'
+import { canAsk, historyMessages, MAX_HISTORY_TURNS } from './thread'
 import type { CoachPositionContext, CoachTurn } from './types'
 
 function turn(partial: Partial<CoachTurn> & Pick<CoachTurn, 'id' | 'status'>): CoachTurn {
@@ -40,6 +40,19 @@ describe('historyMessages', () => {
 
   it('returns nothing for an empty transcript', () => {
     expect(historyMessages([])).toEqual([])
+  })
+
+  it('caps to the most recent MAX_HISTORY_TURNS ready turns, dropping the oldest', () => {
+    const total = MAX_HISTORY_TURNS + 3
+    const turns: CoachTurn[] = Array.from({ length: total }, (_, i) =>
+      turn({ id: i, status: 'ready', userMessage: `U${i}`, answer: `A${i}` }),
+    )
+    const messages = historyMessages(turns)
+    expect(messages).toHaveLength(MAX_HISTORY_TURNS * 2)
+    // Oldest kept turn is index `total - MAX_HISTORY_TURNS`; everything before is dropped.
+    const firstKept = total - MAX_HISTORY_TURNS
+    expect(messages[0]).toEqual({ role: 'user', content: `U${firstKept}` })
+    expect(messages[messages.length - 1]).toEqual({ role: 'assistant', content: `A${total - 1}` })
   })
 })
 
